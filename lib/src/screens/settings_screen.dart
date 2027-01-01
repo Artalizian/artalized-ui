@@ -169,7 +169,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final endpoints = _endpoints;
     if (endpoints == null) {
-      context.read<ServerConfig>().setUrl(raw);
+      unawaited(context.read<ServerConfig>().setUrl(raw));
     } else {
       final active = endpoints.active;
       if (active == null) {

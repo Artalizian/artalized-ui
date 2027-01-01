@@ -238,6 +238,9 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
       }
+      // A sign-in belongs to one address, so the new one asks for its own.
+      await tester.tap(find.byKey(LoginScreen.loginButtonKey));
+      await tester.pumpAndSettle();
 
       await waitForWorkbench(tester);
       expect(find.byType(WorkbenchNoProjectShell), findsNothing);

@@ -57,6 +57,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('demo-qr-valid')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(LoginScreen.confirmScannedServerKey));
+      await tester.pumpAndSettle();
 
       expect(find.byKey(LoginScreen.scanErrorKey), findsNothing);
       expect(

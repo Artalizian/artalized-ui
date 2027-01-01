@@ -20,6 +20,7 @@ import '../auth/auth_controller.dart';
 import '../config/app_version_info.dart';
 import '../config/server_config.dart';
 import '../config/server_url_validation.dart';
+import '../endpoints/endpoint_address_parser.dart';
 import '../pairing/qr_scanner.dart';
 import '../endpoints/endpoint_chip.dart';
 import '../theme/app_tokens.dart';
@@ -78,6 +79,9 @@ class LoginScreen extends StatefulWidget {
 
   static const confirmScannedServerKey = Key('login-confirm-scanned-server');
 
+  /// Shown with a scanned plain-http address of another computer.
+  static const scanInsecureWarningKey = Key('login-scan-insecure-warning');
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -102,12 +106,22 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     final address = raw.trim();
-    if (address != serverConfig.url && !await _confirmServer(address)) {
-      return;
-    }
-    serverConfig.setUrl(address);
-    if (!mounted) {
-      return;
+    if (address != serverConfig.url) {
+      if (!await _confirmServer(address)) {
+        return;
+      }
+      // Agreeing to the address is agreeing to the warning shown with it.
+      final refusal = await serverConfig.setUrl(
+        address,
+        insecureAcknowledged: _isInsecureRemote(address),
+      );
+      if (!mounted) {
+        return;
+      }
+      if (refusal != null) {
+        setState(() => _scanError = refusal);
+        return;
+      }
     }
     setState(() => _scanError = null);
     messenger.showSnackBar(
@@ -115,15 +129,35 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  static bool _isInsecureRemote(String address) =>
+      EndpointAddressParser.isInsecureRemote(Uri.parse(address));
+
   /// The user signs in to this address next, so a scanned one is shown first.
   Future<bool> _confirmServer(String address) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Use this server?'),
-        content: Text(
-          '$address\n\nYou sign in to this server next. Only use an address '
-          'you trust.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$address\n\nYou sign in to this server next. Only use an '
+              'address you trust.',
+            ),
+            if (_isInsecureRemote(address)) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'This address uses plain http to a remote host. Traffic, '
+                'including your sign-in, is not encrypted.',
+                key: LoginScreen.scanInsecureWarningKey,
+                style: TextStyle(
+                  color: Theme.of(dialogContext).colorScheme.error,
+                ),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(

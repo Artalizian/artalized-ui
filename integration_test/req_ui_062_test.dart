@@ -21,6 +21,8 @@
 // exercises the offline demo app instead, mirroring
 // integration_test/req_ui_034_demo_test.dart.
 
+import 'dart:async';
+
 import 'package:artalized_ui/artalized_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -362,6 +364,9 @@ void main() {
       'Case B variant -- a launch failure resolving after the picker has '
       'fully closed and disposed still surfaces its SnackBar',
       (tester) async {
+        // Opened only after the picker is gone, so the dialog's State is
+        // disposed before the failure resolves, however slow the machine.
+        final launchGate = Completer<void>();
         final editorService = FakeEditorLaunchService(
           available: true,
           worktrees: _worktreeFixture,
@@ -369,9 +374,7 @@ void main() {
           launchError: EditorLaunchException(
             "'slow-failing-editor' exited with code 3.",
           ),
-          // Far longer than the dialog's close transition, so the dialog's
-          // State is disposed well before the failure resolves.
-          launchDelay: const Duration(seconds: 2),
+          launchGate: launchGate,
         );
         await tester.pumpWidget(_harness(editorService: editorService));
         await tester.pumpAndSettle();
@@ -384,7 +387,7 @@ void main() {
         expect(find.byKey(OpenInEditorDialog.dialogKey), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
 
-        await tester.pump(const Duration(seconds: 2));
+        launchGate.complete();
         await tester.pumpAndSettle();
         expect(
           find.textContaining("'slow-failing-editor' exited with code 3."),

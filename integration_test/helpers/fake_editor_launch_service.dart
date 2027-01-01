@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import 'dart:async';
+
 import 'package:artalized_ui/artalized_ui.dart';
 
 /// Configurable [EditorLaunchService] test double for REQ-UI-062: settable
@@ -27,7 +29,7 @@ class FakeEditorLaunchService implements EditorLaunchService {
     this.enumerationError,
     this.editorCommand,
     this.launchError,
-    this.launchDelay = Duration.zero,
+    this.launchGate,
   });
 
   /// Value returned by [isAvailable], independent of the requested
@@ -48,10 +50,10 @@ class FakeEditorLaunchService implements EditorLaunchService {
   /// When set, [launchEditor] throws this instead of recording a launch.
   EditorLaunchException? launchError;
 
-  /// How long [launchEditor] takes to resolve (or to throw [launchError]),
-  /// modelling a slow spawn or an early-exit check that outlives the picker
-  /// dialog's close transition.
-  Duration launchDelay;
+  /// When set, [launchEditor] resolves (or throws [launchError]) only once
+  /// this completes, modelling a slow spawn or an early-exit check that
+  /// outlives the picker dialog's close transition.
+  Completer<void>? launchGate;
 
   /// Every launch actually attempted, in call order.
   final List<({String command, String path})> launches = [];
@@ -77,9 +79,7 @@ class FakeEditorLaunchService implements EditorLaunchService {
     required String editorCommand,
     required String worktreePath,
   }) async {
-    if (launchDelay > Duration.zero) {
-      await Future<void>.delayed(launchDelay);
-    }
+    await launchGate?.future;
     final error = launchError;
     if (error != null) {
       throw error;

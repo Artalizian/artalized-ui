@@ -253,6 +253,12 @@ Future<void> _pumpEditorAsPushedRoute(
 // up, preserving this file's original minimal-fixture intent.
 const _editorPageId = 'pipelineEditor:pipe-1';
 
+/// Save is the primary (filled) action exactly while there are unsaved edits;
+/// on a clean document it is outlined.
+bool _saveIsPrimary(WidgetTester tester) =>
+    tester.widget(find.byKey(PipelineEditorScreen.saveButtonKey))
+        is FilledButton;
+
 /// Leaves the editor for the Overview, as the rail does.
 void _leaveEditor(WidgetTester tester) => tester
     .element(find.byType(WorkbenchPageHost))
@@ -594,7 +600,7 @@ void main() {
         final fakeService = _FakeEditorApiService();
         await _pumpEditorAsWorkbenchPage(tester, fakeService);
         expect(find.byKey(PipelineEditorScreen.canvasViewKey), findsOneWidget);
-        expect(find.byIcon(Icons.save_outlined), findsOneWidget,
+        expect(_saveIsPrimary(tester), isFalse,
             reason: 'a freshly opened editor reads as clean before any toggle');
 
         await tester.tap(find.byKey(PipelineEditorScreen.toggleKey));
@@ -604,9 +610,9 @@ void main() {
         await tester.tap(find.text('Canvas'));
         await tester.pumpAndSettle();
         expect(find.byKey(PipelineEditorScreen.canvasViewKey), findsOneWidget);
-        expect(find.byIcon(Icons.save_outlined), findsOneWidget,
+        expect(_saveIsPrimary(tester), isFalse,
             reason:
-                'REQ-BUG-009: toggling views with no edit must not flip the save icon dirty');
+                'REQ-BUG-009: toggling views with no edit must not mark the editor dirty');
 
         _leaveEditor(tester);
         await tester.pumpAndSettle();
@@ -630,7 +636,7 @@ void main() {
         await tester.tap(find.text('Canvas'));
         await tester.pumpAndSettle();
         expect(find.byKey(PipelineEditorScreen.canvasViewKey), findsOneWidget);
-        expect(find.byIcon(Icons.save_outlined), findsOneWidget,
+        expect(_saveIsPrimary(tester), isFalse,
             reason: 'REQ-BUG-009: the migrated document is the one the bug '
                 'was reported on');
 
@@ -651,7 +657,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(ListTile, 'Agent'));
         await tester.pumpAndSettle();
-        expect(find.byIcon(Icons.save), findsOneWidget,
+        expect(_saveIsPrimary(tester), isTrue,
             reason: 'a real edit must still mark the editor dirty');
 
         await tester.tap(find.byKey(PipelineEditorScreen.saveButtonKey));
@@ -769,6 +775,9 @@ void main() {
             reason: 'the DAG canvas must keep rendering after a failed save');
         expect(find.byKey(PipelineEditorScreen.saveErrorBannerKey), findsOneWidget,
             reason: 'the rejected save must surface as a dismissible banner');
+        // The server's own message sits behind Details.
+        await tester.tap(find.byKey(ErrorNotice.detailsKey));
+        await tester.pumpAndSettle();
         expect(
           find.textContaining("False is not of type 'string'"),
           findsOneWidget,
@@ -776,7 +785,12 @@ void main() {
 
         // The banner itself is dismissible without discarding the pending
         // edit or leaving the screen.
-        await tester.tap(find.byKey(PipelineEditorScreen.saveErrorBannerKey));
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(PipelineEditorScreen.saveErrorBannerKey),
+            matching: find.byIcon(Icons.close),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.byKey(PipelineEditorScreen.saveErrorBannerKey), findsNothing);
         expect(find.byKey(PipelineEditorScreen.canvasViewKey), findsOneWidget,

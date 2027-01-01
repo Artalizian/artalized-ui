@@ -80,13 +80,21 @@ final _runsListResponse = {
       'started_at': '2026-01-01T00:00:00Z',
       'ended_at': null,
     },
+    {
+      'id': _integrationRunId,
+      'run_number': 2,
+      'branch': 'main',
+      'status': 'running',
+      'started_at': '2026-01-01T00:01:00Z',
+      'ended_at': null,
+    },
   ],
 };
 
-final _dagResponse = {
+Map<String, dynamic> _dagResponse(Object? runId) => {
   'type': 'run_dag',
   'dag': {
-    'run_id': 'run-1',
+    'run_id': runId,
     'nodes': [
       {
         'id': 'deploy',
@@ -171,8 +179,8 @@ Future<void> _installWsHandler(
       await session.receiveJson();
       session.sendJson(_runsListResponse);
 
-      await session.receiveJson();
-      session.sendJson(_dagResponse);
+      final dagRequest = await session.receiveJson();
+      session.sendJson(_dagResponse(dagRequest['run_id']));
 
       await session.receiveJson();
       session.sendJson(_runResponse(integration));
@@ -287,6 +295,13 @@ void main() {
       // Tap the rendered link, not a callback.
       await tester.ensureVisible(link);
       await tester.tap(link);
+      await pumpUntil(
+        tester,
+        () =>
+            pagesOf(tester).activePage?.id == integrationPageId &&
+            find.byType(DagNodeWidget).evaluate().isNotEmpty,
+        description: 'the integration run page',
+      );
       await tester.pumpAndSettle();
 
       expect(pagesOf(tester).activePage?.id, integrationPageId);

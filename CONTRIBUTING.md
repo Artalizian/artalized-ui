@@ -31,6 +31,5 @@ scripts/check.sh --no-integration  # analysis, unit and widget tests, tool tests
 scripts/check.sh                   # the same, plus the integration tests
 ```
 
-GitHub runs these checks on every pull request, with only one of the integration tests, so run
-`scripts/check.sh` before you open one. Google sign-in needs a Google OAuth client of your own; see
-[Running locally](README.md#running-locally). [doc/test.md](doc/test.md) describes each check.
+GitHub runs all of these on every pull request. Google sign-in needs a Google OAuth client of your
+own; see [Running locally](README.md#running-locally). [doc/test.md](doc/test.md) describes each check.

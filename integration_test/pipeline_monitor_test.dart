@@ -1134,7 +1134,7 @@ void main() {
               'type': 'runs_list',
               'runs': [
                 {
-                  'id': 'run-2',
+                  'id': 'run-1',
                   'run_number': 1,
                   'branch': 'main',
                   'status': 'running',
@@ -1144,13 +1144,13 @@ void main() {
               ],
             });
 
-            // 4. DAG for run-2.
+            // 4. DAG for run-1.
             await session.receiveJson();
             session.sendJson({
               'type': 'run_dag',
-              'run_id': 'run-2',
+              'run_id': 'run-1',
               'dag': {
-                'run_id': 'run-2',
+                'run_id': 'run-1',
                 'nodes': [
                   {
                     'id': 'node-hitl',
@@ -1168,7 +1168,7 @@ void main() {
             await session.receiveJson();
             session.sendJson({
               'type': 'run',
-              'run_id': 'run-2',
+              'run_id': 'run-1',
               'node_runs': [],
             });
 
@@ -1187,7 +1187,7 @@ void main() {
           // the signpost's "Respond in thread" CTA (REQ-UI-050 arch-004).
           session.sendJson({
             'type': 'hitl.pending',
-            'run_id': 'run-2',
+            'run_id': 'run-1',
             'node_id': 'node-hitl',
             'node_run_id': 'node-hitl-run-0',
             'node_label': 'Review',
@@ -1274,7 +1274,7 @@ void main() {
               'type': 'runs_list',
               'runs': [
                 {
-                  'id': 'run-3',
+                  'id': 'run-1',
                   'run_number': 1,
                   'branch': 'main',
                   'status': 'running',
@@ -1287,9 +1287,9 @@ void main() {
             await session.receiveJson();
             session.sendJson({
               'type': 'run_dag',
-              'run_id': 'run-3',
+              'run_id': 'run-1',
               'dag': {
-                'run_id': 'run-3',
+                'run_id': 'run-1',
                 'nodes': [
                   {
                     'id': 'node-agent',
@@ -1306,7 +1306,7 @@ void main() {
             await session.receiveJson();
             session.sendJson({
               'type': 'run',
-              'run_id': 'run-3',
+              'run_id': 'run-1',
               'node_runs': [],
             });
 
@@ -1323,7 +1323,7 @@ void main() {
             // node runs.
             await _drainUntilHistory(
               session,
-              runId: 'run-3',
+              runId: 'run-1',
               nodeId: 'node-agent',
             );
           } on StateError {
@@ -1400,7 +1400,7 @@ void main() {
               'type': 'runs_list',
               'runs': [
                 {
-                  'id': 'run-4',
+                  'id': 'run-1',
                   'run_number': 1,
                   'branch': 'main',
                   'status': 'running',
@@ -1413,9 +1413,9 @@ void main() {
             await session.receiveJson();
             session.sendJson({
               'type': 'run_dag',
-              'run_id': 'run-4',
+              'run_id': 'run-1',
               'dag': {
-                'run_id': 'run-4',
+                'run_id': 'run-1',
                 'nodes': [
                   {
                     'id': 'node-script',
@@ -1432,7 +1432,7 @@ void main() {
             await session.receiveJson();
             session.sendJson({
               'type': 'run',
-              'run_id': 'run-4',
+              'run_id': 'run-1',
               'node_runs': [],
             });
 
@@ -1447,7 +1447,7 @@ void main() {
             // (same as TC-005) once the node is selected.
             session.sendJson({
               'type': 'hitl.pending',
-              'run_id': 'run-4',
+              'run_id': 'run-1',
               'node_id': 'node-script',
               'node_run_id': 'node-script-run-0',
               'node_label': 'Prompt Script',
@@ -1464,7 +1464,7 @@ void main() {
               if (msg['type'] == 'hitl.history') {
                 session.sendJson({
                   'type': 'hitl.history',
-                  'run_id': 'run-4',
+                  'run_id': 'run-1',
                   'node_id': 'node-script',
                   'node_run_id': 'node-script-run-0',
                   'turns': <Map<String, dynamic>>[],
@@ -1480,7 +1480,7 @@ void main() {
           // line) must never surface as a transcript for a script-kind node.
           session.sendJson({
             'type': 'node.output_chunk',
-            'run_id': 'run-4',
+            'run_id': 'run-1',
             'node_id': 'node-script',
             'content': '{"prompt": "Where would you like to go?"}\n',
           });

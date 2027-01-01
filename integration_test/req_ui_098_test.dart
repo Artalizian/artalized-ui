@@ -196,8 +196,10 @@ Widget _buildApp({
   FakePipelineOverviewApiService? overviewApi,
   PipelineEditorApiService? editorApi,
   List<Pipeline> pipelines = const [_pipeline],
+  String serverUrl = 'http://localhost:8765',
 }) {
   return ArtalizedApp(
+    initialServerUrl: serverUrl,
     authClient: FakeAuthClient(userId: _userId),
     sessionStore: FakeSecureSessionStore(),
     projectApiService: projectApiService ?? FakeProjectApiService(
@@ -481,9 +483,21 @@ void main() {
     testWidgets('The no-project workbench shows ErrorNotice, hides the raw exception '
         'until Details is tapped, and Retry re-invokes the load',
         (tester) async {
+      // The server answers; only the project list fails. An unreachable
+      // server has its own panel.
+      final server = await MockServer.start();
+      server.respondTo(
+        '/health',
+        (_) => const MockResponse(body: '{"status":"ok"}'),
+      );
+      addTearDown(server.stop);
       final api = _RetryTrackingProjectApiService();
 
-      await tester.pumpWidget(_buildApp(projects: const [], projectApiService: api));
+      await tester.pumpWidget(_buildApp(
+        projects: const [],
+        projectApiService: api,
+        serverUrl: server.url,
+      ));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(LoginScreen.loginButtonKey));
       await tester.pumpAndSettle();

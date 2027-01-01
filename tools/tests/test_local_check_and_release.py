@@ -75,6 +75,17 @@ if [ "$1" = "build" ]; then
 fi
 """
 
+# Runs the command that follows the image name on this machine, as the real tool does in a container.
+_DOCKER_STUB = """#!/usr/bin/env bash
+echo "docker $*" >> "$CALL_LOG"
+if [ -n "${STUB_FAIL:-}" ] && [[ "docker $*" == "$STUB_FAIL"* ]]; then exit 1; fi
+if [ "$1" = "run" ]; then
+    while [ "$1" != "artalized-ui-linux-build" ]; do shift; done
+    shift
+    exec "$@"
+fi
+"""
+
 _DART_STUB = """#!/usr/bin/env bash
 echo "dart $*" >> "$CALL_LOG"
 if [ -n "${STUB_FAIL:-}" ] && [[ "dart $*" == "$STUB_FAIL"* ]]; then exit 1; fi
@@ -146,6 +157,7 @@ class Sandbox:
     def _write_stubs(self) -> None:
         _write_executable(self.bin / "flutter", _FLUTTER_STUB)
         _write_executable(self.bin / "dart", _DART_STUB)
+        _write_executable(self.bin / "docker", _DOCKER_STUB)
         _write_executable(self.bin / "curl", _CURL_STUB)
         for name in ("ssh", "rsync", "uv"):
             _write_executable(self.bin / name, _LOGGING_STUB.format(name=name))
@@ -274,7 +286,7 @@ class TestReleaseRefusals:
 
     def test_a_real_release_without_the_signing_key_is_refused_before_building(self, sandbox):
         (sandbox.secrets / "android-release.env").unlink()
-        result = sandbox.run("release.sh", TAG)
+        result = sandbox.run("release.sh", "--platforms", "linux,web,android", TAG)
         assert result.returncode != 0
         assert "ARTALIZED_ANDROID_KEYSTORE_PATH" in result.stderr
         assert sandbox.calls() == []
@@ -323,13 +335,37 @@ class TestReleaseRefusals:
 
 
 class TestDryRun:
-    def test_builds_signs_and_stages_the_upload_with_no_network_call_and_no_tag(self, sandbox):
+    def test_offers_linux_only_unless_other_platforms_are_named(self, sandbox):
         result = sandbox.run("release.sh", "--dry-run", TAG)
         assert result.returncode == 0, result.stderr
+        manifest = json.loads((sandbox.stage / "latest.json").read_text(encoding="utf-8"))
+        assert [asset["platform"] for asset in manifest["assets"]] == ["linux"]
+
+    def test_builds_the_linux_package_in_the_container_and_names_no_secret_there(self, sandbox):
+        result = sandbox.run("release.sh", "--dry-run", TAG)
+        assert result.returncode == 0, result.stderr
+        runs = [line for line in sandbox.calls() if line.startswith("docker run")]
+        assert len(runs) == 1
+        assert "--env GOOGLE_CLIENT_SECRET " in runs[0]
+        assert runs[0].endswith(
+            "--build --platforms linux --require-release-credentials"
+            f" --dist-dir {sandbox.repo}/dist/release/{TAG}/packages"
+        )
+        assert FAKE_CLIENT_SECRET not in runs[0]
+
+    def test_stops_before_the_checks_when_the_container_tool_does_not_answer(self, sandbox):
+        result = sandbox.run("release.sh", "--dry-run", TAG, STUB_FAIL="docker info")
+        assert result.returncode != 0
+        assert "does not answer" in result.stderr
+        assert "check.sh " not in sandbox.calls()
+
+    def test_builds_signs_and_stages_the_upload_with_no_network_call_and_no_tag(self, sandbox):
+        result = sandbox.run("release.sh", "--dry-run", "--platforms", "linux,web,android", TAG)
+        assert result.returncode == 0, result.stderr
         calls = sandbox.calls()
-        assert calls[0] == "check.sh "
+        assert calls[:2] == ["docker info", "check.sh "]
         builds = [line for line in calls if line.startswith("flutter build")]
-        assert [line.split()[2] for line in builds] == ["linux", "web", "appbundle", "apk"]
+        assert [line.split()[2] for line in builds] == ["web", "appbundle", "apk", "linux"]
         assert any(line.startswith("verify-ui-release-linux --tarball") for line in calls)
         assert _network_calls(calls) == []
         assert sandbox.tags() == []
@@ -449,7 +485,7 @@ class TestRealRelease:
         assert upload_calls and all(str(deploy_key) in line for line in upload_calls)
 
     def test_a_failed_build_uploads_nothing_and_creates_no_tag(self, sandbox):
-        result = sandbox.run("release.sh", TAG, STUB_FAIL="flutter build apk")
+        result = sandbox.run("release.sh", TAG, STUB_FAIL="flutter build linux")
         assert result.returncode != 0
         assert _network_calls(sandbox.calls()) == []
         assert sandbox.tags() == []
@@ -489,16 +525,88 @@ class TestCheck:
         result = check_sandbox.run("check.sh", "--no-integration")
         assert result.returncode == 0, result.stderr
         calls = check_sandbox.calls()
-        assert calls[0] == "dart analyze"
-        assert calls[1].startswith("flutter test")
+        assert calls[0] == "flutter pub get --enforce-lockfile"
+        assert calls[1] == "dart analyze"
+        assert calls[2].startswith("flutter test")
         assert any(line.startswith("uv run") and "tools/tests" in line for line in calls)
 
     def test_stops_at_the_first_failing_check(self, check_sandbox):
         result = check_sandbox.run("check.sh", "--no-integration", STUB_FAIL="dart analyze")
         assert result.returncode != 0
-        assert check_sandbox.calls() == ["dart analyze"]
+        assert check_sandbox.calls() == ["flutter pub get --enforce-lockfile", "dart analyze"]
+
+    def test_a_run_without_any_checks_is_refused(self, check_sandbox):
+        result = check_sandbox.run("check.sh", "--no-integration", "--integration-only")
+        assert result.returncode != 0
+        assert check_sandbox.calls() == []
 
     def test_a_platform_distribution_override_that_names_no_file_is_refused(self, check_sandbox):
         result = check_sandbox.run("check.sh", ARTALIZED_PLATFORM_DIST="/nonexistent/artalized.whl")
         assert result.returncode != 0
         assert "ARTALIZED_PLATFORM_DIST" in result.stderr
+
+
+class TestIntegrationRunner:
+    @pytest.fixture
+    def runner(self, tmp_path):
+        """Runs run_integration_tests.sh over five files with a stand-in for xvfb-run."""
+        repo = tmp_path / "repo"
+        (repo / "integration_test").mkdir(parents=True)
+        for name in ("a", "b", "c", "d", "e", "all"):
+            (repo / "integration_test" / f"{name}_test.dart").write_text("", encoding="utf-8")
+        shutil.copy2(REPO_ROOT / "run_integration_tests.sh", repo)
+        log = tmp_path / "calls"
+        _write_executable(
+            tmp_path / "bin" / "xvfb-run",
+            '#!/usr/bin/env bash\necho "$XDG_DATA_HOME $(ls -A "$XDG_DATA_HOME") $DBUS_SESSION_BUS_ADDRESS backend=$GDK_BACKEND wayland=$WAYLAND_DISPLAY. $*"'
+            f' >> "{log}"\ntouch "$XDG_DATA_HOME/left-behind"\n',
+        )
+
+        def run(*arguments):
+            log.write_text("", encoding="utf-8")
+            result = subprocess.run(
+                [str(repo / "run_integration_tests.sh"), *arguments],
+                env={
+                    "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}",
+                    "HOME": str(tmp_path),
+                    "WAYLAND_DISPLAY": "wayland-0",
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return result, log.read_text(encoding="utf-8").splitlines()
+
+        run.repo = repo
+        return run
+
+    def test_the_parts_together_run_every_file_once(self, runner):
+        ran = []
+        for part in ("1/2", "2/2"):
+            result, calls = runner("--shard", part)
+            assert result.returncode == 0, result.stderr
+            ran += [re.search(r"integration_test/(\w+)_test", call).group(1) for call in calls]
+        assert sorted(ran) == ["a", "b", "c", "d", "e"]
+
+    @pytest.mark.parametrize("part", ["0/2", "3/2", "2", ""])
+    def test_an_impossible_part_is_refused(self, runner, part):
+        result, calls = runner("--shard", part)
+        assert result.returncode != 0
+        assert calls == []
+
+    def test_every_file_starts_without_saved_settings_or_session_bus(self, runner):
+        _, calls = runner()
+        assert len(calls) == 5
+        assert not any("left-behind" in call for call in calls)
+        assert all("/no-session-bus" in call for call in calls)
+
+    def test_no_window_opens_on_a_wayland_desktop(self, runner):
+        _, calls = runner()
+        assert all("backend=x11 wayland=. " in call for call in calls)
+
+    def test_only_a_server_that_dev_json_names_is_used_on_the_default_port(self, runner):
+        block = "ARTALIZED_TEST_BLOCK_DEFAULT_SERVER=true"
+        assert all(block in call for call in runner()[1])
+        (runner.repo / ".artalized").mkdir()
+        (runner.repo / ".artalized" / "dev.json").write_text('{"port": 8765}', encoding="utf-8")
+        assert not any(block in call for call in runner()[1])

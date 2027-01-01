@@ -42,18 +42,23 @@ class ServerConfig extends ChangeNotifier {
     }
   }
 
-  void setUrl(String newUrl) {
+  /// Resolves to why the address was refused, or null when it is in use.
+  /// [insecureAcknowledged] says that the user accepted plain http to a remote
+  /// host for this address; left out, the answer given for the address in use
+  /// counts.
+  Future<String?> setUrl(String newUrl, {bool? insecureAcknowledged}) async {
     final followed = _followed;
     final active = followed?.active;
-    if (followed != null && active != null) {
-      followed.updateUrl(
-        active.id,
-        newUrl,
-        insecureAcknowledged: active.insecureAcknowledged,
-      );
-      return;
+    if (followed == null || active == null) {
+      _setLocal(newUrl);
+      return null;
     }
-    _setLocal(newUrl);
+    final result = await followed.updateUrl(
+      active.id,
+      newUrl,
+      insecureAcknowledged: insecureAcknowledged ?? active.insecureAcknowledged,
+    );
+    return result.isOk ? null : result.message;
   }
 
   @override

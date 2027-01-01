@@ -34,6 +34,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     "Debug" "Profile" "Release")
 endif()
 
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-Wdeprecated-literal-operator HAS_DEPRECATED_LITERAL_OPERATOR_WARNING)
+
 # Compilation settings that should be applied to most targets.
 #
 # Be cautious about adding new options here, as plugins use this function by
@@ -45,7 +48,11 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   # Vendored third-party headers pulled in by some plugins (e.g. the nlohmann::json
   # copy in flutter_secure_storage_linux) use pre-C++23 literal-operator syntax that
   # newer clang warns on by default; keep the warning visible without failing the build.
-  target_compile_options(${TARGET} PRIVATE -Wno-error=deprecated-literal-operator)
+  # An older clang, such as the one of Ubuntu 22.04, does not know this warning and would
+  # fail on the option itself.
+  if(HAS_DEPRECATED_LITERAL_OPERATOR_WARNING)
+    target_compile_options(${TARGET} PRIVATE -Wno-error=deprecated-literal-operator)
+  endif()
   target_compile_options(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O3>")
   target_compile_definitions(${TARGET} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
 endfunction()

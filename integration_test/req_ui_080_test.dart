@@ -52,6 +52,12 @@ Future<void> _launch(
 String _shownUrl(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(LoginScreen.serverUrlLabelKey)).data!;
 
+/// A scanned address takes effect only once the user agrees to it.
+Future<void> _confirmScannedServer(WidgetTester tester) async {
+  await tester.tap(find.byKey(LoginScreen.confirmScannedServerKey));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -81,6 +87,7 @@ void main() {
 
     await tester.tap(find.byKey(LoginScreen.scanToConnectKey));
     await tester.pumpAndSettle();
+    await _confirmScannedServer(tester);
 
     expect(_shownUrl(tester), contains(replacement.url));
     expect(find.byKey(LoginScreen.scanErrorKey), findsNothing);
@@ -119,6 +126,7 @@ void main() {
 
     await tester.tap(find.byKey(LoginScreen.scanToConnectKey));
     await tester.pumpAndSettle();
+    await _confirmScannedServer(tester);
     expect(find.byKey(LoginScreen.scanErrorKey), findsNothing);
     expect(_shownUrl(tester), contains(replacement.url));
   });
@@ -136,6 +144,7 @@ void main() {
 
     await tester.tap(find.byKey(LoginScreen.scanToConnectKey));
     await tester.pumpAndSettle();
+    await _confirmScannedServer(tester);
 
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(auth.loginCallCount, 0);

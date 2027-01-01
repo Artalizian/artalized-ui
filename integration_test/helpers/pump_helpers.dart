@@ -19,7 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 Future<void> pumpUntil(
   WidgetTester tester,
   bool Function() predicate, {
-  Duration timeout = const Duration(seconds: 5),
+  // Generous, because a machine that renders in software takes seconds for some
+  // steps; a predicate that holds returns at once.
+  Duration timeout = const Duration(seconds: 20),
   Duration step = const Duration(milliseconds: 50),
   String description = 'predicate',
 }) async {

@@ -12,7 +12,7 @@ test it in [test.md](test.md), and how to submit a change in [CONTRIBUTING.md](.
   ([test.md](test.md#platform-pin)).
 - **House style**: `house-style/tokens.json` holds every visual value and generates the Dart theme and
   a CSS file; see [house-style.md](house-style.md).
-- **Releases**: `scripts/release.sh vX.Y.Z` builds the Linux desktop, web and Android artifacts on
+- **Releases**: `scripts/release.sh vX.Y.Z` builds the Linux package (other platforms with `--platforms`) on
   the owner's machine ([client-release.md](client-release.md)).
 - **Demo data**: `lib/main_demo.dart` runs the client against its in-process fake services
   (`lib/src/demo/`). To connect the client to the platform's demo server instead, start that from a

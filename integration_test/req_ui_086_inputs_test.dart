@@ -167,6 +167,7 @@ Widget _harness({
     providers: [
       Provider<PipelineEditorApiService>.value(value: editor),
       Provider<PipelineLauncherApiService>.value(value: launcher),
+      Provider<LaunchedRunsRegistry>.value(value: LaunchedRunsRegistry()),
     ],
     child: ChangeNotifierProvider<PipelineOverviewController>.value(
       value: controller,

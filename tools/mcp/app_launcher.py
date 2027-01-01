@@ -112,7 +112,9 @@ def launch(
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     log_handle = LOG_FILE.open("w", encoding="utf-8")
-    environment = {**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1"}
+    # GTK prefers a Wayland desktop over the Xvfb display, so it is told to use X11.
+    environment = {**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1", "GDK_BACKEND": "x11"}
+    environment.pop("WAYLAND_DISPLAY", None)
     command = [
         "xvfb-run",
         "-a",

@@ -130,7 +130,8 @@ failed=()
 for f in "${files[@]}"; do
     echo ""
     echo "===== ${f} ====="
-    if LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x1024x24" \
+    # Without X11 named, GTK opens the window on a Wayland desktop instead of under Xvfb.
+    if env -u WAYLAND_DISPLAY GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x1024x24" \
         flutter test "$f" -d linux --dart-define=GOOGLE_CLIENT_SECRET="$SECRET"; then
         :
     else

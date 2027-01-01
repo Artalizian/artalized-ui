@@ -20,6 +20,13 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
+#
+# The system's exception unwinder comes first, before the Flutter library. Since Flutter 3.50 that
+# library also exports unwinder functions (_Unwind_RaiseException and others). The first library that
+# has a function wins, and with Flutter's copy a C++ exception in a plugin is never caught: the client
+# stopped at startup when no keyring could be unlocked.
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "-Wl,--push-state,--no-as-needed" gcc_s "-Wl,--pop-state")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 

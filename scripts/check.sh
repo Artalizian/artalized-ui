@@ -14,8 +14,9 @@
 # limitations under the License.
 #
 # Run the client's checks: by hand, from the opt-in pre-push hook (scripts/install-hooks.sh), from
-# scripts/release.sh before every release, and on GitHub with only one integration test
-# (.github/workflows/ci.yml). It stops at the first failing step:
+# scripts/release.sh before every release, and on GitHub with the integration tests split over
+# parallel jobs (.github/workflows/ci.yml). It stops at the first failing step; the Dart packages
+# of pubspec.lock are installed first:
 #
 #   1. dart analyze
 #   2. flutter test (corpus tests skip here; step 6 runs them)
@@ -28,8 +29,10 @@
 #   7. starts a no-auth server from that installed package and runs the integration tests under
 #      Xvfb (./run_integration_tests.sh), then stops the server
 #
-# Steps 5 to 7 are the integration half; --no-integration skips them for a quick loop. Any further
-# arguments are integration_test files passed to ./run_integration_tests.sh.
+# Steps 5 to 7 are the integration half; --no-integration skips them for a quick loop, and
+# --integration-only runs steps 5 and 7 alone. --shard K/N runs the K-th of N equal parts of the
+# integration tests. Any further arguments are integration_test files passed to
+# ./run_integration_tests.sh.
 #
 # Environment:
 #   ARTALIZED_PLATFORM_DIST    a built `artalized` wheel or sdist to install instead of the index
@@ -39,7 +42,7 @@
 #   ARTALIZED_CHECK_PORT       the port of the server step 7 starts (default 8799)
 #
 # Usage:
-#   scripts/check.sh [--no-integration] [integration_test/<name>_test.dart ...]
+#   scripts/check.sh [--no-integration | --integration-only] [--shard K/N] [integration_test/<name>_test.dart ...]
 
 set -euo pipefail
 
@@ -53,8 +56,9 @@ CORPUS_TESTS=(
     test/pipeline_node_round_trip_sweep_test.dart
 )
 
+RUN_UNIT=1
 RUN_INTEGRATION=1
-INTEGRATION_FILES=()
+INTEGRATION_ARGUMENTS=()
 
 fail() {
     echo "FAIL: $*" >&2
@@ -70,15 +74,23 @@ parse_args() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --no-integration) RUN_INTEGRATION=0 ;;
+            --integration-only) RUN_UNIT=0 ;;
+            --shard)
+                [ "$#" -gt 1 ] || fail "--shard needs K/N"
+                INTEGRATION_ARGUMENTS+=(--shard "$2")
+                shift
+                ;;
             -h | --help)
                 sed -n '/^# Usage:/,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
                 exit 0
                 ;;
             -*) fail "unknown option $1" ;;
-            *) INTEGRATION_FILES+=("$1") ;;
+            *) INTEGRATION_ARGUMENTS+=("$1") ;;
         esac
         shift
     done
+    [ "${RUN_UNIT}" -eq 1 ] || [ "${RUN_INTEGRATION}" -eq 1 ] \
+        || fail "--no-integration and --integration-only leave nothing to run"
     if [ -n "${ARTALIZED_PLATFORM_DIST:-}" ] && [ ! -f "${ARTALIZED_PLATFORM_DIST}" ]; then
         fail "ARTALIZED_PLATFORM_DIST names no file: ${ARTALIZED_PLATFORM_DIST}"
     fi
@@ -86,6 +98,12 @@ parse_args() {
 
 pin() {
     python3 tools/platform_pin.py show "$1"
+}
+
+# A Flutter version that pubspec.lock was not made for stops here, instead of changing that file.
+install_packages() {
+    step "flutter pub get --enforce-lockfile"
+    flutter pub get --enforce-lockfile
 }
 
 run_unit_checks() {
@@ -157,20 +175,26 @@ run_integration_tests() {
         "${PLATFORM_PYTHON}" tools/platform_server.py start --port "${ARTALIZED_CHECK_PORT:-8799}"
     trap stop_server EXIT
     step "integration tests (Linux desktop, Xvfb)"
-    ./run_integration_tests.sh "${INTEGRATION_FILES[@]}"
+    ./run_integration_tests.sh "${INTEGRATION_ARGUMENTS[@]}"
 }
 
 main() {
     parse_args "$@"
     cd "${REPO_ROOT}"
-    run_unit_checks
+    install_packages
+    [ "${RUN_UNIT}" -eq 0 ] || run_unit_checks
     if [ "${RUN_INTEGRATION}" -eq 0 ]; then
         echo ""
         echo "All checks passed (integration skipped: --no-integration)."
         return
     fi
     install_platform
-    run_corpus_tests
+    if [ "${RUN_UNIT}" -eq 1 ]; then
+        run_corpus_tests
+    else
+        # Some integration tests read the corpus too.
+        resolve_corpus >/dev/null
+    fi
     run_integration_tests
     echo ""
     echo "All checks passed."

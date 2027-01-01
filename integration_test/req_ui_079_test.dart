@@ -55,6 +55,12 @@ const _testProject = Project(
 const _packConfig = 'reference:pipelines/example-fan-out-static.yaml';
 const _copyTargetPath = '.artalized/pipelines/example-fan-out-static.yaml';
 
+/// The open pipeline's name in the breadcrumb above the editor.
+final _breadcrumbName = find.descendant(
+  of: find.byType(WorkbenchBreadcrumbs),
+  matching: find.text('example-fan-out-static'),
+);
+
 const _testPipeline = Pipeline(
   id: 'pipe-1',
   pipelineConfig: _packConfig,
@@ -469,11 +475,21 @@ void main() {
               .tap(find.byKey(PipelineEditorScreen.copyIntoWorkspaceButtonKey));
           await tester.pumpAndSettle();
           await _waitForWriteCount(tester, writes, 2);
+          // The server has the copy before the editor has its answer; the offer
+          // goes away with the answer.
+          await pumpUntil(
+            tester,
+            () => find
+                .byKey(PipelineEditorScreen.firstPartyCopyBannerKey)
+                .evaluate()
+                .isEmpty,
+            description: 'copy offer closed',
+          );
 
-          // The copy target's basename equals the pack address's basename by
-          // construction, so the AppBar title text is unchanged either way —
-          // the real evidence of the retarget is where the NEXT save lands.
-          expect(find.text('example-fan-out-static.yaml'), findsOneWidget);
+          // The copy carries the pack pipeline's own name, so the breadcrumb
+          // reads the same either way — the real evidence of the retarget is
+          // where the NEXT save lands.
+          expect(_breadcrumbName, findsOneWidget);
 
           await tester.tap(find.byKey(PipelineEditorScreen.saveButtonKey));
           await tester.pumpAndSettle();
@@ -518,7 +534,7 @@ void main() {
             findsNothing,
           );
           expect(
-            find.text('example-fan-out-static.yaml'),
+            _breadcrumbName,
             findsOneWidget,
             reason: 'the editor still shows the pack pipeline, unchanged',
           );

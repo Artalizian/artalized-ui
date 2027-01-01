@@ -162,6 +162,7 @@ def _run_app_and_wait_for_window(executable: Path, xdg_runtime_dir: Path, displa
     environment = {
         "PATH": os.environ.get("PATH", os.defpath),
         "DISPLAY": display,
+        "GDK_BACKEND": "x11",  # never a window on a Wayland desktop
         "HOME": str(xdg_runtime_dir.parent),
         "XDG_RUNTIME_DIR": str(xdg_runtime_dir),
     }

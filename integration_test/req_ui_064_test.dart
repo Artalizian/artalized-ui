@@ -293,7 +293,7 @@ Future<void> _runScenario(
   // `Tooltip` at this offset (a widget-testing artifact unrelated to what
   // this scenario verifies: the binding-profile selection and the
   // resulting monitor badge, not tap-gesture plumbing).
-  final runButton = tester.widget<IconButton>(
+  final runButton = tester.widget<ButtonStyleButton>(
     find.byKey(ProjectOverviewTab.runPipelineKey),
   );
   runButton.onPressed!();

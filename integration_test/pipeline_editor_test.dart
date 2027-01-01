@@ -158,6 +158,13 @@ class _FakeEditorApiService implements PipelineEditorApiService {
 MockResponse _okHealth(MockRequest _) =>
     const MockResponse(body: '{"status":"ok"}');
 
+/// The property panel scrolls, and its lower sections start below the fold.
+Future<void> _tapScrolledIntoView(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+}
+
 Future<void> _navigateToEditor(WidgetTester tester) async {
   // Log in.
   await tester.tap(find.byKey(LoginScreen.loginButtonKey));
@@ -668,7 +675,12 @@ void main() {
         );
 
         // Dismiss the open menu before opening the AppBar dialog.
-        await tester.tapAt(const Offset(10, 10));
+        // The menu's barrier covers the editor page only, not the rail or the
+        // sidebar, so the dismissing tap has to land on the page.
+        await tester.tapAt(
+          tester.getTopLeft(find.byKey(EditorDagCanvas.canvasKey)) +
+              const Offset(10, 10),
+        );
         await tester.pumpAndSettle();
 
         // AppBar "+" node-type picker dialog.
@@ -1277,8 +1289,15 @@ pipeline:
           findsNothing,
         );
 
-        // The chosen path appears in the script field.
-        expect(find.text('scripts/run.sh'), findsOneWidget);
+        // The chosen path appears in the script field (the node's card on
+        // the canvas shows it too).
+        expect(
+          find.descendant(
+            of: find.byKey(NodePropertyPanel.panelKey),
+            matching: find.text('scripts/run.sh'),
+          ),
+          findsOneWidget,
+        );
       },
     );
 
@@ -1433,13 +1452,13 @@ pipeline:
 
         // Click Configure outputs — section expands into editing mode in
         // return_code mode.
-        await tester.tap(find.byKey(OutputsSection.enableButtonKey));
+        await _tapScrolledIntoView(tester, find.byKey(OutputsSection.enableButtonKey));
         await tester.pumpAndSettle();
         expect(find.byKey(OutputsSection.modeDropdownKey), findsOneWidget);
         expect(find.byKey(OutputsSection.addRowButtonKey), findsOneWidget);
 
         // Add a success row.
-        await tester.tap(find.byKey(OutputsSection.addRowButtonKey));
+        await _tapScrolledIntoView(tester, find.byKey(OutputsSection.addRowButtonKey));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(OutputsSection.patternFieldKey(0)),
@@ -1453,7 +1472,7 @@ pipeline:
         await tester.pump();
 
         // Add a failure row.
-        await tester.tap(find.byKey(OutputsSection.addRowButtonKey));
+        await _tapScrolledIntoView(tester, find.byKey(OutputsSection.addRowButtonKey));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(OutputsSection.patternFieldKey(1)),
@@ -1477,7 +1496,7 @@ pipeline:
 
         // Switch to stdout mode — the existing success/failure patterns
         // become invalid and the section surfaces an inline error.
-        await tester.tap(find.byKey(OutputsSection.modeDropdownKey));
+        await _tapScrolledIntoView(tester, find.byKey(OutputsSection.modeDropdownKey));
         await tester.pumpAndSettle();
         await tester.tap(find.text('stdout').last);
         await tester.pumpAndSettle();
@@ -1607,7 +1626,7 @@ pipeline:
 
         // Delete the only declared output row. The downstream sink's input
         // (`src.validated`) is now dangling.
-        await tester.tap(find.byKey(OutputsSection.deleteRowKey(0)));
+        await _tapScrolledIntoView(tester, find.byKey(OutputsSection.deleteRowKey(0)));
         await tester.pumpAndSettle();
         expect(find.byKey(OutputsSection.errorKey), findsOneWidget);
 

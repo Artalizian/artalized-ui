@@ -138,10 +138,14 @@ void _expectDestinationTargets(WidgetTester tester) {
 
 Future<void> _expectFocusRingInsideRail(WidgetTester tester) async {
   final ringed = <String>{};
+  final visited = <String>{};
   for (var press = 0; press < 80 && ringed.isEmpty; press++) {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
+    final focus = FocusManager.instance.primaryFocus;
+    visited.add('${focus?.debugLabel} ${focus?.context?.widget.runtimeType} '
+        '${focus?.context == null ? null : focus?.rect}');
     final paint = find.byKey(KeyboardFocusRingOverlay.ringKey);
     if (paint.evaluate().isEmpty) continue;
     final ring =
@@ -155,7 +159,14 @@ Future<void> _expectFocusRingInsideRail(WidgetTester tester) async {
       }
     }
   }
-  expect(ringed, isNotEmpty, reason: 'Tab never reached a rail destination');
+  expect(
+    ringed,
+    isNotEmpty,
+    reason: 'Tab never reached a rail destination with a ring '
+        '(${FocusManager.instance.highlightMode}, '
+        '${WidgetsBinding.instance.lifecycleState}). Focus was on:\n'
+        '${visited.join('\n')}',
+  );
 }
 
 void main() {

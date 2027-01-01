@@ -41,7 +41,6 @@ class GlobalChatScreen extends StatefulWidget {
   // Widget keys for integration-test finders.
   static const loadingKey = Key('global-chat-loading');
   static const errorKey = Key('global-chat-error');
-  static const retryKey = Key('global-chat-retry');
   static const emptyStateKey = Key('global-chat-empty');
   static const messageListKey = Key('global-chat-message-list');
   static const inputKey = Key('global-chat-input');

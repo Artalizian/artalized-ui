@@ -21,6 +21,7 @@
 // one-file fix -- the same rationale as `shell_navigation.dart`.
 
 import 'package:artalized_ui/artalized_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'pump_helpers.dart';
@@ -78,6 +79,24 @@ Future<void> useListRenderer(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Drags the canvas until the card found by [node] is inside its viewport.
+///
+/// Fit-to-view never zooms out past the scale at which a card stays legible,
+/// so a tall DAG keeps its lower levels below the viewport and a user pans to
+/// them.
+Future<void> _panNodeIntoView(WidgetTester tester, Finder node) async {
+  final canvas = find.ancestor(
+    of: node,
+    matching: find.byType(InteractiveViewer),
+  );
+  if (canvas.evaluate().isEmpty) return;
+  final viewport = tester.getRect(canvas.first).deflate(24);
+  final cardCenter = tester.getCenter(node);
+  if (viewport.contains(cardCenter)) return;
+  await tester.dragFrom(viewport.topLeft, viewport.center - cardCenter);
+  await tester.pumpAndSettle();
+}
+
 /// Selects the DAG node [nodeId]: waits for its card to be seeded, frames
 /// the DAG so the card is inside the viewport, then taps it.
 ///
@@ -93,6 +112,7 @@ Future<void> selectDagNode(WidgetTester tester, String nodeId) async {
     description: 'DAG node "$nodeId"',
   );
   await fitDagToView(tester);
+  await _panNodeIntoView(tester, nodeFinder);
   await tester.tap(nodeFinder);
   await tester.pumpAndSettle();
 }

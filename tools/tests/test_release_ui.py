@@ -156,6 +156,21 @@ class TestPackageArtifact:
 
         assert release_ui._package_artifact(bundle, tmp_path, "artalized_ui-1.0.0-linux-x64.tar.gz").is_file()
 
+    def test_a_linux_bundle_that_needs_newer_system_libraries_is_refused_for_a_release(self, tmp_path, capsys):
+        library = tmp_path / "lib" / "libplugin.so"
+        library.parent.mkdir()
+        (tmp_path / "artalized_ui").write_bytes(b"\x7fELF\0GLIBC_2.34\0GLIBC_2.2.5\0")
+
+        library.write_bytes(b"\x7fELF\0GLIBC_2.35\0GLIBCXX_3.4.30\0")
+        release_ui.check_linux_library_versions(publishable=True, bundle=tmp_path)
+        assert capsys.readouterr().err == ""
+
+        library.write_bytes(b"\x7fELF\0GLIBC_2.38\0GLIBCXX_3.4.32\0")
+        with pytest.raises(release_ui.ReleaseUiError, match="libplugin.so needs GLIBC_2.38"):
+            release_ui.check_linux_library_versions(publishable=True, bundle=tmp_path)
+        release_ui.check_linux_library_versions(publishable=False, bundle=tmp_path)
+        assert "GLIBCXX_3.4.32" in capsys.readouterr().err
+
     def test_locates_the_ipa_file_inside_the_build_output_directory(self, tmp_path):
         ipa_dir = tmp_path / "build" / "ios" / "ipa"
         ipa_dir.mkdir(parents=True)

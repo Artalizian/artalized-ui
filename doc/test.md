@@ -10,8 +10,9 @@ documented in the platform repository's `doc/test.md`.
 `scripts/release.sh` runs it before every release. It stops at the first failing step.
 
 GitHub runs the same script on every pull request and every push to `main`
-([ci.yml](../.github/workflows/ci.yml)), with only `app_launch_test.dart` of the integration suite,
-because each file is a build of its own. Run the whole suite locally. The workflow pins the Flutter version that
+([ci.yml](../.github/workflows/ci.yml)). One job runs steps 1 to 6 and `app_launch_test.dart`; eight
+parallel jobs share the integration suite, because each file is a build of its own
+(`scripts/check.sh --integration-only --shard K/8`). The workflow pins the Flutter version that
 `pubspec.lock` was made with; change the two together.
 
 | Suite | Command | `scripts/check.sh` step |
@@ -27,6 +28,7 @@ because each file is a build of its own. Run the whole suite locally. The workfl
 ```bash
 scripts/check.sh                                   # every step
 scripts/check.sh --no-integration                  # steps 1-4, no server, no platform package
+scripts/check.sh --integration-only --shard 1/8    # the first eighth of step 7
 scripts/check.sh integration_test/foo_test.dart    # every step, step 7 on the named files only
 ARTALIZED_PLATFORM_DIST=../artalized/dist/artalized-0.1.0-py3-none-any.whl scripts/check.sh
 ```
@@ -84,6 +86,12 @@ python tools/platform_server.py stop
 `tools/platform_server.py start` refuses a port that is already in use (pass `--port`), keeps its
 state under `.temp/platform-server/`, and records the port in `.artalized/dev.json`, which
 `integration_test/helpers/live_server.dart` reads.
+
+`run_integration_tests.sh` keeps the tests away from the computer they run on. Every file gets an
+empty data directory and no session bus, so the tests neither read nor change the saved settings and
+keyring of an installed client. Port 8765 answers as if no server runs there, unless
+`.artalized/dev.json` names it: your own server would refuse the tests' fake sign-in, and the app
+would sign out in the middle of a test (`integration_test/flutter_test_config.dart`).
 
 ### Wire fixtures
 

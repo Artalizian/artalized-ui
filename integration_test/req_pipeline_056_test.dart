@@ -307,7 +307,12 @@ void main() {
 
         expect(find.text('Configuration error'), findsOneWidget);
         expect(
-          find.text(r"node 'build': undeclared reference ${pipeline.missing}"),
+          find.descendant(
+            of: find.byKey(PipelineMonitorScreen.runFailureBannerKey),
+            matching: find.text(
+              r"node 'build': undeclared reference ${pipeline.missing}",
+            ),
+          ),
           findsOneWidget,
         );
       },

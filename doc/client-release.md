@@ -50,6 +50,30 @@ python3 scripts/release-ui.py --build --platforms linux,web,android
 | `macos` | `artalized_ui-<v>-macos.zip` | Xcode | macOS host only |
 | `ios` | `artalized_ui-<v>-ios.ipa` (unsigned, build-only) | Xcode | macOS host only |
 
+### The Linux package
+
+The published Linux package supports x64 systems from **Ubuntu 22.04** and **Debian 12** on. A program
+built on a newer Linux can need newer system libraries and then does not start on an older one, so a
+release never packages a Linux build made directly on the release machine:
+
+```bash
+scripts/build-linux-package.sh --dist-dir dist/0.1.0+1
+```
+
+This runs the `linux` build of `scripts/release-ui.py` in a container with Ubuntu 22.04
+([linux-build.Dockerfile](../scripts/linux-build.Dockerfile)), using this machine's Flutter SDK and pub
+cache. It needs Docker or Podman. `scripts/release-ui.py` reads which library versions the bundle needs:
+with `--require-release-credentials` it refuses one that Ubuntu 22.04 cannot run, otherwise it warns.
+
+On the user's system the package needs GTK 3, libsecret and EGL, which desktop installations have. On a
+minimal Ubuntu or Debian:
+
+```bash
+sudo apt install libgtk-3-0 libsecret-1-0 libegl1
+```
+
+### Android
+
 Set `ANDROID_HOME` to the Android SDK for an Android build. Without it Flutter can pick another SDK it
 finds, such as `/usr/lib/android-sdk` of the Debian packages, which has no platform and no NDK.
 
@@ -89,10 +113,10 @@ GitHub:
   missing credential (below), before anything runs;
 - runs `scripts/check.sh` (analyze, tests, tool tests, integration tests against the installed
   platform package);
-- builds `linux`, `web` and `android` with `scripts/release-ui.py --build
-  --require-release-credentials` into `dist/release/vX.Y.Z/packages/`, the APK and App Bundle
-  signed with the release key, and smoke-tests the packaged Linux binary
-  (`scripts/verify-ui-release-linux.py`);
+- builds the Linux package in its container ([The Linux package](#the-linux-package)) into
+  `dist/release/vX.Y.Z/packages/` and smoke-tests it (`scripts/verify-ui-release-linux.py`).
+  `--platforms linux,web,android` adds the other packages, the APK and App Bundle signed with the
+  release key;
 - writes `latest.json` and `SHA256SUMS` with `scripts/release_manifest.py`, signs `latest.json`
   into `latest.json.sig` ([Manifest signature](#manifest-signature)) and stages the upload under
   `dist/release/vX.Y.Z/stage/` exactly as it will sit on the host (`stage/vX.Y.Z/`,
@@ -107,8 +131,10 @@ GitHub:
 the upload, prints the upload plan, and makes no network call and no tag. Without the local secrets
 a dry run still builds and says that the result is not publishable: its APK is debug-signed, or its
 `latest.json` is unsigned.
-`--platforms web` narrows the build and `--skip-check` skips `scripts/check.sh`; `--skip-check` is
-refused outside a dry run.
+A release offers Linux only, because `latest.json` lists every package that was built. Another platform
+joins the default of `scripts/release.sh` when the requirement that supports it is delivered. For a
+rehearsal, `--platforms` names others. `--skip-check` skips `scripts/check.sh`; it is refused outside a
+dry run.
 
 Windows, macOS and iOS packages need their own host OS and are not part of a release made on the
 Linux machine; `scripts/release-ui.py --build` on such a host still packages them.

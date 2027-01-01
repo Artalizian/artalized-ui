@@ -20,9 +20,10 @@
 #   1. refuses a tag that is not vX.Y.Z or disagrees with pubspec.yaml (scripts/release-ui.py
 #      --check-tag), an uncommitted tree, a tag that already exists, and missing credentials;
 #   2. runs scripts/check.sh, without the credentials in its environment;
-#   3. builds the Linux desktop, web and Android packages with scripts/release-ui.py --build
-#      (the APK and App Bundle signed with the release key from the owner's local secrets) and
-#      smoke-tests the packaged Linux binary;
+#   3. builds the Linux package in a container with the oldest supported Ubuntu
+#      (scripts/build-linux-package.sh) and smoke-tests it; --platforms adds the web and Android
+#      packages (the APK and App Bundle signed with the release key from the owner's local
+#      secrets), which scripts/release-ui.py --build makes on this machine;
 #   4. writes latest.json and SHA256SUMS with scripts/release_manifest.py, signs latest.json into
 #      latest.json.sig with scripts/release_signature.py and stages the upload under
 #      dist/release/vX.Y.Z/stage/ exactly as it will sit on the host, with the .htaccess that lets
@@ -48,7 +49,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "${SCRIPT_DIR}")"
-DEFAULT_PLATFORMS="linux,web,android"
+# A platform joins this list when its requirement is delivered: latest.json offers what is built here.
+DEFAULT_PLATFORMS="linux"
 ANDROID_SIGNING_VARIABLES=(
     ARTALIZED_ANDROID_KEYSTORE_PATH
     ARTALIZED_ANDROID_KEYSTORE_PASSWORD
@@ -98,6 +100,10 @@ parse_args() {
     if [ "${SKIP_CHECK}" -eq 1 ] && [ "${DRY_RUN}" -eq 0 ]; then
         fail "--skip-check is only allowed with --dry-run: a release always runs scripts/check.sh"
     fi
+}
+
+builds_linux() {
+    [[ ",${PLATFORMS}," == *",linux,"* ]]
 }
 
 builds_android() {
@@ -186,8 +192,13 @@ require_credentials() {
 
 build_packages() {
     local packages_dir="$1"
-    python3 "${SCRIPT_DIR}/release-ui.py" --build ${CREDENTIALS_FLAG} --platforms "${PLATFORMS}" --dist-dir "${packages_dir}"
-    if [[ ",${PLATFORMS}," == *",linux,"* ]]; then
+    local other_platforms
+    other_platforms="$(tr ',' '\n' <<<"${PLATFORMS}" | grep -vx linux | paste -sd, -)" || true
+    if [ -n "${other_platforms}" ]; then
+        python3 "${SCRIPT_DIR}/release-ui.py" --build ${CREDENTIALS_FLAG} --platforms "${other_platforms}" --dist-dir "${packages_dir}"
+    fi
+    if builds_linux; then
+        "${SCRIPT_DIR}/build-linux-package.sh" ${CREDENTIALS_FLAG} --dist-dir "${packages_dir}"
         # A dry run without the local secrets builds without the client secret, so there is
         # nothing for the bundle check to find.
         local secret_check=()
@@ -285,6 +296,9 @@ main() {
     # Checked in a subshell first: scripts/check.sh runs installed packages, which must not see
     # the credentials.
     (load_release_credentials && require_credentials)
+    if builds_linux; then
+        "${SCRIPT_DIR}/build-linux-package.sh" --check-tool
+    fi
 
     if [ "${SKIP_CHECK}" -eq 0 ]; then
         "${SCRIPT_DIR}/check.sh"

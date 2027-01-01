@@ -1,8 +1,8 @@
 name: CI
 
 # The checks of scripts/check.sh, on every pull request and on every push to main, on GitHub's free
-# standard runners. Of the integration tests only the one that launches the app runs here: the suite
-# builds the app once per file, so it runs locally (doc/test.md).
+# standard runners. The integration suite builds the app once per file, so parallel jobs share its
+# files (doc/test.md).
 
 on:
   pull_request:
@@ -47,11 +47,45 @@ jobs:
           channel: stable
           cache: false
 
-      - name: Get the packages
-        run: flutter pub get --enforce-lockfile
-
+      # The app launch test also proves that step 7 works, before the integration jobs are done.
       - name: Run the checks
         run: scripts/check.sh integration_test/app_launch_test.dart
+
+  integration:
+    name: Integration tests (${{ matrix.part }} of 8)
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      # One failing part must not hide what the others find.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Linux build tools, a virtual display and the sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            xvfb bubblewrap
+          # Ubuntu 24.04 blocks the user namespaces that bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: false
+
+      - name: Run this part of the integration tests
+        run: scripts/check.sh --integration-only --shard ${{ matrix.part }}/8
 
   dco:
     name: DCO

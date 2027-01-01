@@ -67,12 +67,17 @@ void main() {
       final fanOutRow = find.byKey(
         const ValueKey('available-demo-example-fan-out-static'),
       );
-      await pumpUntil(
-        tester,
-        () => fanOutRow.evaluate().isNotEmpty,
-        description: 'example-fan-out-static row in the pipelines table',
+      // The table builds its rows lazily and this one starts below the fold.
+      await tester.scrollUntilVisible(
+        fanOutRow,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(ProjectOverviewTab.availableListKey),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
-      await tester.ensureVisible(fanOutRow);
       await tester.pumpAndSettle();
       await tester.tap(fanOutRow);
       await pumpUntil(
@@ -187,11 +192,20 @@ void main() {
       await tester.tap(find.byKey(PipelineLauncherScreen.submitButtonKey));
       await pumpUntil(
         tester,
-        () => find.text('Launched run').evaluate().isNotEmpty,
+        () => find.byType(DagNodeWidget).evaluate().isNotEmpty,
         description: 'run-monitor tab rendering the just-launched run',
       );
 
-      expect(find.text('Launched run'), findsOneWidget);
+      // The run the demo launcher just minted, not one of the seeded runs.
+      final page = pagesOf(tester).activePage!;
+      expect(page.kind, WorkbenchPageKind.runMonitor);
+      expect(page.runId, startsWith('demo-run-l'));
+      final shownRun = tester
+          .state<FormFieldState<PipelineRun>>(
+            find.byType(DropdownButtonFormField<PipelineRun>),
+          )
+          .value;
+      expect(shownRun?.id, page.runId);
       expect(find.text('No DAG data available.'), findsNothing);
     },
   );

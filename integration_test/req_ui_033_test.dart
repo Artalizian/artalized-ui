@@ -276,7 +276,12 @@ void main() {
           findsOneWidget,
         );
         // Dismiss the open menu.
-        await tester.tapAt(const Offset(10, 10));
+        // The menu's barrier covers the editor page only, not the rail or the
+        // sidebar, so the dismissing tap has to land on the page.
+        await tester.tapAt(
+          tester.getTopLeft(find.byKey(EditorDagCanvas.canvasKey)) +
+              const Offset(10, 10),
+        );
         await tester.pumpAndSettle();
 
         // 2. AC-002: toggle Interactive on the existing 'deploy' script node
@@ -356,7 +361,7 @@ void main() {
           timeout: const Duration(seconds: 10),
         );
 
-        final saveButton = tester.widget<IconButton>(
+        final saveButton = tester.widget<ButtonStyleButton>(
           find.byKey(PipelineEditorScreen.saveButtonKey),
         );
         expect(saveButton.onPressed, isNull,

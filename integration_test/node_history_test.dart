@@ -66,7 +66,9 @@ void main() {
     final turnTable = tester.widget<DataTable>(
       find.byKey(NodeHistoryScreen.turnTableKey),
     );
-    expect(turnTable.rows, hasLength(3));
+    // Three turns of the node itself and two of the sub-agent it dispatched
+    // (REQ-PIPELINE-119).
+    expect(turnTable.rows, hasLength(5));
     final turnCells = [
       for (final cell in turnTable.rows.first.cells) (cell.child as Text).data,
     ];

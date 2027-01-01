@@ -283,7 +283,9 @@ void main() {
         expect(find.text('Second message.'), findsOneWidget);
 
         // Author display names are rendered.
-        expect(find.text(_aliceName), findsOneWidget);
+        // The signed-in user's own messages read "You".
+        expect(find.text('You'), findsOneWidget);
+        expect(find.text(_aliceName), findsNothing);
         expect(find.text(_bobName), findsOneWidget);
 
         // Chronological order: first message widget precedes second.
@@ -567,11 +569,11 @@ void main() {
         );
 
         expect(find.byKey(GlobalChatScreen.errorKey), findsOneWidget);
-        expect(find.byKey(GlobalChatScreen.retryKey), findsOneWidget);
+        expect(find.byKey(ErrorNotice.retryKey), findsOneWidget);
 
         // Fix the service and retry.
         service.failLoad = false;
-        await tester.tap(find.byKey(GlobalChatScreen.retryKey));
+        await tester.tap(find.byKey(ErrorNotice.retryKey));
 
         await pumpUntil(
           tester,

@@ -448,31 +448,30 @@ void main() {
       await tester.pumpWidget(_harness(api: api));
       await tester.pumpAndSettle();
 
-      final tiles = tester
-          .widgetList<InkWell>(
-            find.byKey(ProjectOverviewTab.availableTileKey),
-          )
-          .toList();
-
-      // Row layout: [Flexible(name Text)] when pack is absent, or
-      // [Flexible(name Text), spacer, Tooltip(_PackChip)] when pack is
-      // declared.
-      final withPackRow = _nameRowOf(
-        tiles.firstWhere((tile) => _nameTextOf(tile).data == 'withpack'),
+      // The chip sits in the row's pack cell. Its label is the pack segment
+      // ("demo"), not the full namespaced string, and the tooltip carries the
+      // full provenance.
+      final withPackCell = find.byKey(PipelinesTable.packCellKey(_withPack.id));
+      expect(
+        find.descendant(of: withPackCell, matching: find.text('demo')),
+        findsOneWidget,
       );
-      final withoutPackRow = _nameRowOf(
-        tiles.firstWhere((tile) => _nameTextOf(tile).data == 'nopack'),
-      );
-
-      expect(withPackRow.children, hasLength(3));
-      expect(withoutPackRow.children, hasLength(1));
-
-      // The chip label is the pack segment ("demo"), not the full
-      // namespaced string, and the tooltip carries the full provenance.
-      expect(find.text('demo'), findsOneWidget);
       expect(find.text('artalized/demo'), findsNothing);
-      final tooltip = withPackRow.children[2] as Tooltip;
+      final tooltip = tester.widget<Tooltip>(
+        find.descendant(of: withPackCell, matching: find.byType(Tooltip)),
+      );
       expect(tooltip.message, contains('artalized/demo'));
+
+      final withoutPackCell =
+          find.byKey(PipelinesTable.packCellKey(_withoutPack.id));
+      expect(
+        find.descendant(of: withoutPackCell, matching: find.byType(Tooltip)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: withoutPackCell, matching: find.text('—')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -543,24 +542,10 @@ List<String> _availableTitlesInOrder(WidgetTester tester) {
   return tiles.map((tile) => _nameTextOf(tile).data!).toList();
 }
 
-/// The name/pack `Row` inside an available row's leading (flex 3) column.
-///
-/// Since REQ-UI-086 replaced `ProjectOverviewTab`'s stacked
-/// `ListTile`-based lists with `PipelinesTable`, each row's
-/// `ProjectOverviewTab.availableTileKey` sits on an `InkWell` (was a
-/// `ListTile`) wrapping `Padding > Row`, whose second child (`Expanded`,
-/// flex 3) holds a `Column` whose first child is this name/pack Row --
-/// the same Row the old `ListTile.title` used to point at directly.
-Row _nameRowOf(InkWell tile) {
-  final outerRow = (tile.child! as Padding).child! as Row;
-  final nameColumn = (outerRow.children[1] as Expanded).child as Column;
-  return nameColumn.children.first as Row;
+/// The name `Text` inside an available row: the first child of the `Column`
+/// in the row's second cell, after the leading badge.
+Text _nameTextOf(InkWell tile) {
+  final row = (tile.child! as Padding).child! as Row;
+  final nameColumn = (row.children[1] as Expanded).child as Column;
+  return nameColumn.children.first as Text;
 }
-
-/// The name `Text` inside an available row -- see [_nameRowOf].
-///
-/// Since REQ-BUG-010 that child is wrapped in a `Flexible` so a long name
-/// truncates instead of overflowing a narrow row, so the wrapper is
-/// unwrapped here rather than at every call site.
-Text _nameTextOf(InkWell tile) =>
-    (_nameRowOf(tile).children.first as Flexible).child as Text;

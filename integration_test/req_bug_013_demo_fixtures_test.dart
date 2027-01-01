@@ -442,18 +442,20 @@ void main() {
       await _loginAndOpenDemoProject(tester);
       await openProjectInShell(tester);
 
-      // The seeded run started well before the ticker run, so under the
-      // oldest-first sidebar order it sits above the ticker's row in the
-      // Runs section throughout -- checked as a relative order below, since
-      // the Needs-you section above the Runs section legitimately grows and
-      // shrinks as the ticker's own node passes through `hitl_needed`,
-      // moving every row's absolute pixel position without reordering the
-      // Runs section itself.
+      // The seeded run waits for an answer, so it is listed under Needs you
+      // only (REQ-UI-124 AC-001), above the Runs section and with it above the
+      // ticker's row -- checked as a relative order below, since the Needs-you
+      // section legitimately grows and shrinks as the ticker's own node passes
+      // through `hitl_needed`, moving every row's absolute pixel position.
+      final seededRow = find.byKey(
+        WorkbenchSidebar.needsYouRowKey(_seededRunId, 'Reviewer gate'),
+      );
       await pumpUntil(
         tester,
-        () => find.byKey(WorkbenchSidebar.runRowKey(_seededRunId)).evaluate().isNotEmpty,
+        () => seededRow.evaluate().isNotEmpty,
         description: 'seeded run sidebar row',
       );
+      expect(find.byKey(WorkbenchSidebar.runRowKey(_seededRunId)), findsNothing);
 
       // Drive the ticker loop (never `pumpAndSettle()` here -- the ticker's
       // own `Timer.periodic` never quiesces, so `pumpAndSettle` would spin
@@ -486,12 +488,10 @@ void main() {
       // raises a "Run finished" toast, over either loop.
       expect(find.text('Run finished'), findsNothing);
 
-      // The Runs section's oldest-first order stayed stable across the
-      // loop: the seeded run (started well before the ticker run) still
-      // sits above the ticker run's own row.
+      // The order stayed stable across the loop: the waiting seeded run
+      // still sits above the ticker run's own row.
       if (find.byKey(WorkbenchSidebar.runRowKey(_tickerRunId)).evaluate().isNotEmpty) {
-        final seededY =
-            tester.getTopLeft(find.byKey(WorkbenchSidebar.runRowKey(_seededRunId))).dy;
+        final seededY = tester.getTopLeft(seededRow).dy;
         final tickerY =
             tester.getTopLeft(find.byKey(WorkbenchSidebar.runRowKey(_tickerRunId))).dy;
         expect(seededY, lessThan(tickerY));

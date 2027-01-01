@@ -25,6 +25,7 @@ import 'helpers/fake_pipeline_overview_api_service.dart';
 import 'helpers/fake_project_api_service.dart';
 import 'helpers/fake_running_pipelines_api_service.dart';
 import 'helpers/mock_server.dart';
+import 'helpers/monitor_navigation.dart';
 import 'helpers/pump_helpers.dart';
 import 'helpers/shell_navigation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -380,30 +381,11 @@ Future<void> _pumpMonitor(WidgetTester tester) async {
   );
 }
 
-// REQ-UI-083 DEV-005: this file's DAG fixture is a seven-level chain, and the
-// canvas renderer -- now the default (AC-001) -- lays every node out at its
-// full-scale canvas position regardless of the viewport's own size. Left
-// un-fitted, a node several levels down (e.g. 'deploy', 'idle_script',
-// 'stdout_fail') renders past the bottom of the InteractiveViewer's clipped
-// viewport: `tester.tap` still resolves a global offset for it, but that
-// offset lands on whatever real content is visible there instead, so the
-// node is never actually selected. Fitting the view before EVERY select --
-// not just once -- matters because the DAG's own viewport narrows the first
-// time a node is selected (the inspector pane appears beside it), which can
-// invalidate a fit computed against the wider, nothing-selected layout.
-// Re-fitting each time is exactly the affordance AC-001 added for this.
-Future<void> _select(WidgetTester tester, String nodeId) async {
-  await tester.tap(find.byKey(CanvasDagRenderer.fitToViewKey));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(DagNodeWidget.nodeKey(nodeId)));
-  await tester.pumpAndSettle();
-}
-
 // REQ-UI-083 DEV-002: the inspector is now tabbed (task-05), so a section
 // this file asserts on is only mounted once its own tab is active -- the
 // inspector opens on Output by default for a non-HITL node (every node this
 // file selects), and stays on whichever tab was last switched to across a
-// later `_select` within the same test (no key ties `MonitorInspector` to
+// later `selectDagNode` within the same test (no key ties `MonitorInspector` to
 // the selected node, so its `State` -- and the active tab -- persists across
 // reselection).
 Future<void> _selectTab(WidgetTester tester, String tabName) async {
@@ -433,7 +415,7 @@ void main() {
       // Agent: type + model + contract-derived resource. Configuration lives
       // on the Overview tab (DEV-002) -- switch once; it stays active across
       // the later reselections below.
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       await _selectTab(tester, 'Overview');
       expect(find.byKey(PipelineMonitorScreen.configurationSectionKey),
           findsOneWidget);
@@ -443,15 +425,15 @@ void main() {
       // once from the pre-existing Configuration sub-section below it.
       expect(find.textContaining('Type: Agent'), findsWidgets);
       expect(find.textContaining('Model: sonnet'), findsWidgets);
-      expect(find.textContaining('Interactive: false'), findsOneWidget);
+      expect(find.textContaining('Interactive: No'), findsOneWidget);
 
       // Watch: condition.type.
-      await _select(tester, 'gate');
+      await selectDagNode(tester, 'gate');
       expect(find.textContaining('Type: Watch'), findsWidgets);
       expect(find.textContaining('Condition: schedule'), findsOneWidget);
 
       // Script: interactive flag + routing outputs schema.
-      await _select(tester, 'script');
+      await selectDagNode(tester, 'script');
       expect(find.textContaining('Type: Script'), findsWidgets);
       expect(find.textContaining('Script: scripts/build.py'), findsOneWidget);
       expect(find.textContaining('routing'), findsWidgets);
@@ -463,7 +445,7 @@ void main() {
       await _pumpMonitor(tester);
 
       // Resolved Inputs lives on the Inputs tab (DEV-002).
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       await _selectTab(tester, 'Inputs');
       expect(find.byKey(PipelineMonitorScreen.resolvedInputsSectionKey),
           findsOneWidget);
@@ -474,7 +456,7 @@ void main() {
       expect(find.text('View raw'), findsWidgets);
 
       // The idle watch node never started: no Resolved Inputs sub-section.
-      await _select(tester, 'gate');
+      await selectDagNode(tester, 'gate');
       expect(find.byKey(PipelineMonitorScreen.resolvedInputsSectionKey),
           findsNothing);
     });
@@ -485,7 +467,7 @@ void main() {
       await _pumpMonitor(tester);
 
       // Status Timeline lives on the Overview tab (DEV-002).
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       await _selectTab(tester, 'Overview');
       expect(find.byKey(PipelineMonitorScreen.statusTimelineSectionKey),
           findsOneWidget);
@@ -497,11 +479,11 @@ void main() {
       expect(find.textContaining('Duration: 1.2s'), findsOneWidget);
 
       // Completed script node reports a zero exit code.
-      await _select(tester, 'script');
+      await selectDagNode(tester, 'script');
       expect(find.textContaining('Exit code: 0'), findsOneWidget);
 
       // Idle watch node has not started: no Status Timeline.
-      await _select(tester, 'gate');
+      await selectDagNode(tester, 'gate');
       expect(find.byKey(PipelineMonitorScreen.statusTimelineSectionKey),
           findsNothing);
     });
@@ -509,7 +491,7 @@ void main() {
     testWidgets('AC-005: Failure Detail shown only on failure', (tester) async {
       await _pumpMonitor(tester);
 
-      await _select(tester, 'deploy');
+      await selectDagNode(tester, 'deploy');
       expect(find.byKey(PipelineMonitorScreen.failureDetailSectionKey),
           findsOneWidget);
       expect(find.textContaining('Deploy failed: exited non-zero'),
@@ -539,7 +521,7 @@ void main() {
 
       // AC-005 fallback: a failed script with empty stderr surfaces its
       // stdout tail under a STDOUT header instead of the empty-state note.
-      await _select(tester, 'stdout_fail');
+      await selectDagNode(tester, 'stdout_fail');
       expect(find.byKey(PipelineMonitorScreen.failureDetailSectionKey),
           findsOneWidget);
       expect(find.text('STDOUT (LAST 20 LINES)'), findsOneWidget);
@@ -550,33 +532,38 @@ void main() {
           findsNothing);
 
       // A completed (non-failed) node has no Failure Detail sub-section.
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       expect(find.byKey(PipelineMonitorScreen.failureDetailSectionKey),
           findsNothing);
     });
 
     testWidgets(
-        'AC-006: Source link on script/agent; "(inline prompt)" for inline',
+        'AC-006: Source link on script, declared contract on agent, '
+        '"(inline prompt)" for inline',
         (tester) async {
       await _pumpMonitor(tester);
 
       // Source lives on the Overview tab (DEV-002).
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       await _selectTab(tester, 'Overview');
       expect(find.byKey(PipelineMonitorScreen.sourceSectionKey), findsOneWidget);
-      expect(find.byKey(PipelineMonitorScreen.sourceLinkKey), findsOneWidget);
+      // The server names no file for this contract, so it reads as declared,
+      // without a link.
+      expect(
+          find.byKey(PipelineMonitorScreen.sourceDeclaredKey), findsOneWidget);
+      expect(find.byKey(PipelineMonitorScreen.sourceLinkKey), findsNothing);
       // REQ-UI-083 AC-002: the Overview tab's own summary row also shows a
-      // "Contract" row with the raw config value, alongside the Source
-      // section's workspace-prefixed link -- both contain this substring.
+      // "Contract" row with the raw config value -- both contain this
+      // substring.
       expect(find.textContaining('.artalized/contracts/plan.md'),
           findsWidgets);
 
-      await _select(tester, 'script');
+      await selectDagNode(tester, 'script');
       expect(find.byKey(PipelineMonitorScreen.sourceLinkKey), findsOneWidget);
       expect(find.textContaining('scripts/build.py'), findsWidgets);
 
       // Inline-prompt agent: no file link, reads "(inline prompt)".
-      await _select(tester, 'inline');
+      await selectDagNode(tester, 'inline');
       expect(find.byKey(PipelineMonitorScreen.sourceInlinePromptKey),
           findsOneWidget);
       expect(find.text('(inline prompt)'), findsOneWidget);
@@ -589,7 +576,7 @@ void main() {
       await _pumpMonitor(tester);
 
       // Configuration lives on the Overview tab (DEV-002).
-      await _select(tester, 'inline');
+      await selectDagNode(tester, 'inline');
       await _selectTab(tester, 'Overview');
       expect(find.byKey(PipelineMonitorScreen.configurationSectionKey),
           findsOneWidget);
@@ -607,7 +594,7 @@ void main() {
       expect(find.text('(inline prompt)'), findsOneWidget);
 
       // A contract-bound agent shows no prompt row.
-      await _select(tester, 'agent');
+      await selectDagNode(tester, 'agent');
       expect(find.byKey(PipelineMonitorScreen.configPromptKey), findsNothing);
     });
 
@@ -620,7 +607,7 @@ void main() {
       // scoped to the Output Preview sub-section (not the whole panel).
       // Output is the inspector's default tab for a non-HITL node, so no
       // explicit switch is needed to see it.
-      await _select(tester, 'idle_script');
+      await selectDagNode(tester, 'idle_script');
       expect(find.byKey(PipelineMonitorScreen.outputPreviewSectionKey),
           findsOneWidget);
       expect(find.text('No output recorded for this node.'), findsOneWidget);

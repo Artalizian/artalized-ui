@@ -81,6 +81,12 @@ _PLATFORM_HOSTS = {
 _LINUX_LAUNCHER_SCRIPTS = ("share/artalized-ui/launcher.sh", "share/artalized-ui/install-version.sh")
 
 
+# The newest system library versions a published Linux package may need: those of Ubuntu 22.04, the
+# oldest system the download supports (scripts/linux-build.Dockerfile). Debian 12 has newer ones.
+_NEWEST_LINUX_LIBRARY_VERSIONS = {"GLIBC": (2, 35), "GLIBCXX": (3, 4, 30)}
+_LIBRARY_VERSION_RE = re.compile(rb"\0(GLIBC|GLIBCXX)_(\d+(?:\.\d+)+)(?=\0)")
+
+
 class BuildStep(NamedTuple):
     """One `flutter build <flutter_target>` run and the artifact it leaves in the checkout."""
 
@@ -89,11 +95,13 @@ class BuildStep(NamedTuple):
     package_suffix: str
 
 
+_LINUX_BUNDLE = Path("build/linux/x64/release/bundle")
+
 # The builds each platform name (as used above and in --platforms) runs, in order. Android runs
 # two: the App Bundle a store upload takes, and the universal APK a user installs directly from
 # the artalized.com downloads page.
 _BUILD_TARGETS: dict[str, list[BuildStep]] = {
-    "linux": [BuildStep("linux", Path("build/linux/x64/release/bundle"), "linux-x64.tar.gz")],
+    "linux": [BuildStep("linux", _LINUX_BUNDLE, "linux-x64.tar.gz")],
     "web": [BuildStep("web", Path("build/web"), "web.tar.gz")],
     "android": [
         BuildStep("appbundle", Path("build/app/outputs/bundle/release/app-release.aab"), "android.aab"),
@@ -304,6 +312,36 @@ def _require_launcher(bundle: Path) -> None:
             raise ReleaseUiError(f"the Linux bundle has no executable {relative_path} (linux/CMakeLists.txt installs it)")
 
 
+def newer_linux_library_versions(bundle: Path) -> list[str]:
+    """The system library versions the bundle's programs need and the oldest supported Linux lacks.
+
+    An ELF file names each version it needs as a string, e.g. `GLIBC_2.34`.
+    """
+    found = set()
+    for binary in [bundle / "artalized_ui", *sorted((bundle / "lib").glob("*.so"))]:
+        if not binary.is_file():
+            continue
+        for library, number in _LIBRARY_VERSION_RE.findall(binary.read_bytes()):
+            version = tuple(int(part) for part in number.split(b"."))
+            if version > _NEWEST_LINUX_LIBRARY_VERSIONS[library.decode()]:
+                found.add(f"{binary.name} needs {library.decode()}_{number.decode()}")
+    return sorted(found)
+
+
+def check_linux_library_versions(publishable: bool, bundle: Path = _UI_DIR / _LINUX_BUNDLE) -> None:
+    """Refuse a publishable bundle that would not start on the oldest supported Linux; else warn."""
+    too_new = newer_linux_library_versions(bundle)
+    if not too_new:
+        return
+    message = (
+        "the Linux package would not start on Ubuntu 22.04: " + ", ".join(too_new)
+        + " -- build it with scripts/build-linux-package.sh"
+    )
+    if publishable:
+        raise ReleaseUiError(message)
+    print(f"WARNING: {message}", file=sys.stderr)
+
+
 def _package_artifact(built_path: Path, dest_dir: Path, package_name: str) -> Path:
     """Archive (or copy, for a single file) the built artifact to dest_dir/package_name."""
     dest_path = dest_dir / package_name
@@ -451,6 +489,8 @@ def _run(args: argparse.Namespace) -> None:
         require_release_credentials(platforms)
     dist_dir = Path(args.dist_dir) if args.dist_dir else _REPO_ROOT / "dist" / version
     build_all(platforms, dist_dir)
+    if "linux" in platforms:
+        check_linux_library_versions(publishable=args.require_release_credentials)
 
 
 def main(argv: list[str] | None = None) -> int:
